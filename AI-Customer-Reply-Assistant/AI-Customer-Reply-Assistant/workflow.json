@@ -1,0 +1,363 @@
+{
+  "name": "AI Customer Reply Assistant",
+  "nodes": [
+    {
+      "id": "d4000000-0000-4000-8000-000000000001",
+      "name": "Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "formTitle": "AI Customer Reply Assistant",
+        "formDescription": "Customer ka message paste karein",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Business Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Business Details",
+              "fieldType": "textarea",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Customer Message",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "d4-form"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000002",
+      "name": "Classify",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=Classify this customer message. Reply with one word only: COMPLAINT, ORDER or QUESTION.\nMessage: {{ $json['Customer Message'] }}"
+      }
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000003",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        560,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r0",
+                    "leftValue": "={{ $json.text }}",
+                    "rightValue": "COMPLAINT",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "COMPLAINT"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r1",
+                    "leftValue": "={{ $json.text }}",
+                    "rightValue": "ORDER",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ORDER"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r2",
+                    "leftValue": "={{ $json.text }}",
+                    "rightValue": "QUESTION",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "QUESTION"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": 2
+        }
+      }
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000004",
+      "name": "Gemini Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        560,
+        480
+      ],
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      }
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000005",
+      "name": "Complaint Reply",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        860,
+        -220
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a reply for the shop owner to send. Apologise politely and say the team will follow up.\nBusiness: {{ $('Form').item.json['Business Name'] }}\nBusiness details: {{ $('Form').item.json['Business Details'] }}\nCustomer message: {{ $('Form').item.json['Customer Message'] }}\nUse only the business details above. Never invent prices, timings, offers or refunds. If something is missing, say the team will confirm. Always reply in English, under 70 words, plain text."
+      }
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000008",
+      "name": "Show Complaint",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        -220
+      ],
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Complaint: suggested reply",
+        "completionMessage": "={{ $json.text }}",
+        "options": {}
+      },
+      "webhookId": "d4-complaint"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000006",
+      "name": "Order Reply",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        860,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a reply for the shop owner to send. Confirm what the customer wants and ask only for missing order details. Do not say the order is confirmed.\nBusiness: {{ $('Form').item.json['Business Name'] }}\nBusiness details: {{ $('Form').item.json['Business Details'] }}\nCustomer message: {{ $('Form').item.json['Customer Message'] }}\nUse only the business details above. Never invent prices, timings, offers or refunds. If something is missing, say the team will confirm. Always reply in English, under 70 words, plain text."
+      }
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000009",
+      "name": "Show Order",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Order: suggested reply",
+        "completionMessage": "={{ $json.text }}",
+        "options": {}
+      },
+      "webhookId": "d4-order"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000007",
+      "name": "Question Reply",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        860,
+        220
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a reply for the shop owner to send. Answer the question.\nBusiness: {{ $('Form').item.json['Business Name'] }}\nBusiness details: {{ $('Form').item.json['Business Details'] }}\nCustomer message: {{ $('Form').item.json['Customer Message'] }}\nUse only the business details above. Never invent prices, timings, offers or refunds. If something is missing, say the team will confirm. Always reply in English, under 70 words, plain text."
+      }
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000010",
+      "name": "Show Question",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        220
+      ],
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Question: suggested reply",
+        "completionMessage": "={{ $json.text }}",
+        "options": {}
+      },
+      "webhookId": "d4-question"
+    }
+  ],
+  "connections": {
+    "Form": {
+      "main": [
+        [
+          {
+            "node": "Classify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Complaint Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Order Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Question Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complaint Reply": {
+      "main": [
+        [
+          {
+            "node": "Show Complaint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Reply": {
+      "main": [
+        [
+          {
+            "node": "Show Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Question Reply": {
+      "main": [
+        [
+          {
+            "node": "Show Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Classify",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Complaint Reply",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Order Reply",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Question Reply",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
